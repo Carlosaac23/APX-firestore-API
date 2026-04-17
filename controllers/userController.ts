@@ -1,47 +1,98 @@
 import type { Request, Response } from 'express';
-import type { QuerySnapshot } from 'firebase-admin/firestore';
 
-import { usersRef } from '../firebase/config.js';
+import type { CreateUser } from '../types.js';
 
-console.log('Users:', await usersRef.get());
+import {
+  addUserToDB,
+  getUsersFromDB,
+  getUserFromDB,
+  updateUserToDB,
+  deleteUserFromDB,
+} from '../queries/userQuery.js';
 
-import type { User } from '../types.js';
+export async function createUser(req: Request, res: Response) {
+  try {
+    const newUser: CreateUser = req.body;
+    const userId = await addUserToDB(newUser);
 
-let users: User[] = [];
-
-export function createUser(req: Request, res: Response) {
-  const newUser = req.body;
-  users.push(newUser);
-
-  res.status(201).json({ message: 'User created', user: newUser });
-}
-
-export function getUsers(req: Request, res: Response) {
-  res.status(200).json(users);
-}
-
-export function getUser(req: Request, res: Response) {
-  const { id } = req.params;
-  const user = users.find(user => user.id === Number(id));
-
-  if (!user) {
-    return res.status(404).json({ message: 'User not found' });
+    return res
+      .status(201)
+      .json({ message: 'User successfully created', user: { ...newUser, id: userId } });
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
   }
-
-  res.status(200).json(user);
 }
 
-export function updateUser(req: Request, res: Response) {
-  const { id } = req.params;
-  const updatedUser = req.body;
-  users = users.map(user => (user.id === Number(id) ? { ...user, ...updatedUser } : user));
+export async function getUsers(req: Request, res: Response) {
+  try {
+    const users = await getUsersFromDB();
 
-  res.status(200).json({ user: updatedUser });
+    return res.status(200).json(users);
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
 }
 
-export function deleteUser(req: Request, res: Response) {
-  const { id } = req.params;
-  users = users.filter(user => user.id !== Number(id));
+export async function getUser(req: Request<{ id: string }>, res: Response) {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ message: 'Missing id' });
+    }
+    const user = await getUserFromDB(id);
 
-  res.status(200).json({ message: 'User deleted' });
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    return res.status(200).json({ id, ...user });
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
+export async function updateUser(req: Request<{ id: string }>, res: Response) {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ message: 'Missing id' });
+    }
+
+    const user = await getUserFromDB(id);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const updatedUser = req.body;
+    await updateUserToDB(id, updatedUser);
+
+    return res.status(200).json({ message: 'User successfully updated' });
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
+export async function deleteUser(req: Request<{ id: string }>, res: Response) {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ message: 'Missing id' });
+    }
+
+    const user = await getUserFromDB(id);
+    if (!user) {
+      return res.status(404).json({ message: 'User does not exist or is already deleted' });
+    }
+
+    await deleteUserFromDB(id);
+
+    return res.status(200).json({ message: 'User successfully deleted' });
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
 }

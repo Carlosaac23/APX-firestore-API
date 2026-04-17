@@ -1,43 +1,98 @@
 import type { Request, Response } from 'express';
 
-import type { Product } from '../types.js';
-let products: Product[] = [];
+import type { CreateProduct } from '../types.js';
 
-export function createProduct(req: Request, res: Response) {
-  const newProduct = req.body;
-  products.push(newProduct);
+import {
+  addProductToDB,
+  getProductsFromDB,
+  getProductFromDB,
+  updateProductToDB,
+  deleteProductFromDB,
+} from '../queries/productQuery.js';
 
-  res.status(201).json({ message: 'Product created', product: newProduct });
-}
+export async function createProduct(req: Request, res: Response) {
+  try {
+    const newProduct: CreateProduct = req.body;
+    const productId = await addProductToDB(newProduct);
 
-export function getProducts(req: Request, res: Response) {
-  res.status(200).json(products);
-}
-
-export function getProduct(req: Request, res: Response) {
-  const { id } = req.params;
-  const product = products.find(product => product.id === Number(id));
-
-  if (!product) {
-    return res.status(404).json({ message: 'Product not found' });
+    return res
+      .status(201)
+      .json({ message: 'Product successfully created', product: { ...newProduct, id: productId } });
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
   }
-
-  res.status(200).json(product);
 }
 
-export function updateProduct(req: Request, res: Response) {
-  const { id } = req.params;
-  const updatedProduct = req.body;
-  products = products.map(product =>
-    product.id === Number(id) ? { ...product, ...updatedProduct } : product,
-  );
+export async function getProducts(req: Request, res: Response) {
+  try {
+    const products = await getProductsFromDB();
 
-  res.status(200).json({ product: updatedProduct });
+    return res.status(200).json(products);
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
 }
 
-export function deleteProduct(req: Request, res: Response) {
-  const { id } = req.params;
-  products = products.filter(product => product.id !== Number(id));
+export async function getProduct(req: Request<{ id: string }>, res: Response) {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ message: 'Missing id' });
+    }
+    const product = await getProductFromDB(id);
 
-  res.status(200).json({ message: 'Product deleted' });
+    if (!product) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+
+    return res.status(200).json({ id, ...product });
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
+export async function updateProduct(req: Request<{ id: string }>, res: Response) {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ message: 'Missing id' });
+    }
+
+    const product = await getProductFromDB(id);
+    if (!product) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+
+    const updatedProduct = req.body;
+    await updateProductToDB(id, updatedProduct);
+
+    return res.status(200).json({ message: 'Product successfully updated' });
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+}
+
+export async function deleteProduct(req: Request<{ id: string }>, res: Response) {
+  try {
+    const { id } = req.params;
+    if (!id) {
+      return res.status(400).json({ message: 'Missing id' });
+    }
+
+    const product = await getProductFromDB(id);
+    if (!product) {
+      return res.status(404).json({ message: 'Product does not exist or is already deleted' });
+    }
+
+    await deleteProductFromDB(id);
+
+    return res.status(200).json({ message: 'Product successfully deleted' });
+  } catch (error) {
+    console.error('Internal error: ', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
 }
